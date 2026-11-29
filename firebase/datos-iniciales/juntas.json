@@ -1,0 +1,4 @@
+[
+  { "id": "junta-norte", "nombre": "Junta Vecinal Norte (PRUEBA)", "direccion": "Calle Falsa 123, Iquique", "administrador_id": "uid-admin-norte", "creada_en": "2026-11-03T12:00:00Z" },
+  { "id": "junta-sur",   "nombre": "Junta Vecinal Sur (PRUEBA)",   "direccion": null,                        "administrador_id": "uid-admin-sur",   "creada_en": "2026-11-03T12:30:00Z" }
+]

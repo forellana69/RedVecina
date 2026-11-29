@@ -1,0 +1,141 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function esAdministrador() {
+      return autenticado()
+        && exists(/databases/$(database)/documents/perfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/perfiles/$(request.auth.uid)).data.rol == 'administrador';
+    }
+
+    function administraJunta(juntaId) {
+      return autenticado()
+        && exists(/databases/$(database)/documents/juntas/$(juntaId))
+        && get(/databases/$(database)/documents/juntas/$(juntaId)).data.administrador_id == request.auth.uid;
+    }
+
+    function existeActiva(usuarioId) {
+      return exists(/databases/$(database)/documents/membresias_activas/$(usuarioId));
+    }
+
+    function puedeVerPerfil(usuarioId) {
+      return existeActiva(usuarioId)
+        && administraJunta(
+             get(/databases/$(database)/documents/membresias_activas/$(usuarioId)).data.junta_id);
+    }
+
+    match /perfiles/{usuarioId} {
+      allow read: if autenticado()
+        && (usuarioId == request.auth.uid || puedeVerPerfil(usuarioId));
+
+      allow create: if autenticado()
+        && usuarioId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['nombre', 'rol', 'creado_en'])
+        && request.resource.data.keys().hasAll(['nombre', 'rol', 'creado_en'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.rol in ['administrador', 'vecino']
+        && request.resource.data.creado_en == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /juntas/{juntaId} {
+      allow read: if autenticado();
+
+      allow create: if autenticado()
+        && esAdministrador()
+        && request.resource.data.keys().hasOnly(['nombre', 'direccion', 'administrador_id', 'creada_en'])
+        && request.resource.data.keys().hasAll(['nombre', 'administrador_id', 'creada_en'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && (!('direccion' in request.resource.data) || request.resource.data.direccion == null
+            || request.resource.data.direccion is string)
+        && request.resource.data.administrador_id == request.auth.uid
+        && request.resource.data.creada_en == request.time;
+
+      allow update: if esAdministrador()
+        && resource.data.administrador_id == request.auth.uid
+        && request.resource.data.administrador_id == request.auth.uid
+        && request.resource.data.creada_en == resource.data.creada_en
+        && request.resource.data.keys().hasOnly(['nombre', 'direccion', 'administrador_id', 'creada_en'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0;
+
+      allow delete: if esAdministrador()
+        && resource.data.administrador_id == request.auth.uid;
+    }
+
+    match /membresias/{membresiaId} {
+
+      allow read: if autenticado()
+        && (resource.data.usuario_id == request.auth.uid
+            || administraJunta(resource.data.junta_id));
+
+      allow create: if autenticado()
+        && request.resource.data.keys().hasOnly(['usuario_id', 'junta_id', 'estado', 'solicitada_en'])
+        && request.resource.data.keys().hasAll(['usuario_id', 'junta_id', 'estado', 'solicitada_en'])
+        && request.resource.data.usuario_id == request.auth.uid
+        && request.resource.data.estado == 'pendiente'
+        && request.resource.data.solicitada_en == request.time
+        && exists(/databases/$(database)/documents/perfiles/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/juntas/$(request.resource.data.junta_id))
+        // Una sola membresía activa (pendiente o aprobada) por usuario:
+        && !existeActiva(request.auth.uid)
+        && getAfter(/databases/$(database)/documents/membresias_activas/$(request.auth.uid)).data.membresia_id == membresiaId;
+
+      allow update: if autenticado()
+        && request.resource.data.usuario_id == resource.data.usuario_id
+        && request.resource.data.junta_id == resource.data.junta_id
+        && request.resource.data.solicitada_en == resource.data.solicitada_en
+        && request.resource.data.keys().hasOnly(['usuario_id', 'junta_id', 'estado', 'solicitada_en'])
+        && (
+          (resource.data.estado == 'pendiente'
+            && administraJunta(resource.data.junta_id)
+            && (
+              (request.resource.data.estado == 'aprobada'
+                && existsAfter(/databases/$(database)/documents/membresias_activas/$(resource.data.usuario_id)))
+              ||
+              (request.resource.data.estado == 'rechazada'
+                && !existsAfter(/databases/$(database)/documents/membresias_activas/$(resource.data.usuario_id)))
+            ))
+          ||
+          (resource.data.estado == 'aprobada'
+            && request.resource.data.estado == 'retirada'
+            && resource.data.usuario_id == request.auth.uid
+            && !existsAfter(/databases/$(database)/documents/membresias_activas/$(resource.data.usuario_id)))
+        );
+
+      allow delete: if false;
+    }
+
+    match /membresias_activas/{usuarioId} {
+
+      allow read: if autenticado()
+        && (usuarioId == request.auth.uid
+            || administraJunta(resource.data.junta_id));
+
+      allow create: if autenticado()
+        && usuarioId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['membresia_id', 'junta_id'])
+        && request.resource.data.keys().hasAll(['membresia_id', 'junta_id'])
+        && getAfter(/databases/$(database)/documents/membresias/$(request.resource.data.membresia_id)).data.usuario_id == usuarioId
+        && getAfter(/databases/$(database)/documents/membresias/$(request.resource.data.membresia_id)).data.junta_id == request.resource.data.junta_id
+        && getAfter(/databases/$(database)/documents/membresias/$(request.resource.data.membresia_id)).data.estado == 'pendiente';
+
+      allow update: if false;
+
+      allow delete: if autenticado()
+        && getAfter(/databases/$(database)/documents/membresias/$(resource.data.membresia_id)).data.estado in ['rechazada', 'retirada'];
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

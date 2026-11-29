@@ -1,0 +1,4 @@
+[
+  { "id": "uid-vecino-ana",  "membresia_id": "mem-ana-norte",  "junta_id": "junta-norte" },
+  { "id": "uid-vecino-luis", "membresia_id": "mem-luis-norte", "junta_id": "junta-norte" }
+]

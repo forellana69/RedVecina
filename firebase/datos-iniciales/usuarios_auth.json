@@ -1,0 +1,7 @@
+[
+  { "uid": "uid-admin-norte",  "email": "admin.norte@redvecina.test",  "displayName": "Admin Junta Norte" },
+  { "uid": "uid-admin-sur",    "email": "admin.sur@redvecina.test",    "displayName": "Admin Junta Sur" },
+  { "uid": "uid-vecino-ana",   "email": "ana@redvecina.test",          "displayName": "Ana Vecina" },
+  { "uid": "uid-vecino-luis",  "email": "luis@redvecina.test",         "displayName": "Luis Vecino" },
+  { "uid": "uid-vecino-sofia", "email": "sofia@redvecina.test",        "displayName": "Sofía Vecina" }
+]

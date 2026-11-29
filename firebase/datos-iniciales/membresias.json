@@ -1,0 +1,5 @@
+[
+  { "id": "mem-ana-norte",   "usuario_id": "uid-vecino-ana",   "junta_id": "junta-norte", "estado": "aprobada",  "solicitada_en": "2026-11-04T10:00:00Z" },
+  { "id": "mem-luis-norte",  "usuario_id": "uid-vecino-luis",  "junta_id": "junta-norte", "estado": "pendiente", "solicitada_en": "2026-11-05T10:00:00Z" },
+  { "id": "mem-sofia-sur-1", "usuario_id": "uid-vecino-sofia", "junta_id": "junta-sur",   "estado": "rechazada", "solicitada_en": "2026-11-06T10:00:00Z" }
+]

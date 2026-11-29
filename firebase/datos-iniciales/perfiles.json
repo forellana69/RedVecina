@@ -1,0 +1,7 @@
+[
+  { "id": "uid-admin-norte",  "nombre": "Admin Junta Norte", "rol": "administrador", "creado_en": "2026-11-01T10:00:00Z" },
+  { "id": "uid-admin-sur",    "nombre": "Admin Junta Sur",   "rol": "administrador", "creado_en": "2026-11-01T10:05:00Z" },
+  { "id": "uid-vecino-ana",   "nombre": "Ana Vecina",        "rol": "vecino",        "creado_en": "2026-11-02T09:00:00Z" },
+  { "id": "uid-vecino-luis",  "nombre": "Luis Vecino",       "rol": "vecino",        "creado_en": "2026-11-02T09:10:00Z" },
+  { "id": "uid-vecino-sofia", "nombre": "Sofía Vecina",      "rol": "vecino",        "creado_en": "2026-11-02T09:20:00Z" }
+]

@@ -1,0 +1,12 @@
+{
+  "name": "redvecina-firebase-setup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Carga de datos iniciales de RedVecina en Firebase (Authentication + Firestore)",
+  "scripts": {
+    "seed": "node scripts/seed.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
