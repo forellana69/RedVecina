@@ -11,8 +11,6 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import org.json.JSONObject;
-
 /**
  * Actividad encargada de gestionar el registro de nuevos usuarios en la plataforma.
  * Provee la interfaz para ingresar credenciales, elegir el rol dentro de la comunidad
@@ -136,74 +134,32 @@ public class RegistroActivity extends AppCompatActivity {
 
         btnCrearCuenta.setEnabled(false);
 
-        SupabaseAuth.registrar(
+        FirebaseAuthHelper.registrar(
                 nombre,
                 correo,
                 contrasena,
                 rol,
-                new SupabaseAuth.Callback() {
+                new FirebaseAuthHelper.Callback() {
 
                     /**
                      * Procesa la respuesta favorable del servidor ante la creación de la cuenta.
-                     * Si se devuelven tokens de sesión automáticos, inicia la sesión en el terminal y
-                     * navega a la pantalla principal; de lo contrario, le pide al usuario confirmar vía e-mail.
+                     * Firebase inicia la sesión automáticamente al crear la cuenta, por lo que
+                     * se navega a la pantalla principal.
                      *
-                     * @param response Objeto JSON devuelto por la API con el estado e información de la cuenta.
+                     * @param userId Identificador (UID) de la cuenta creada en Firebase.
                      */
                     @Override
-                    public void onSuccess(JSONObject response) {
+                    public void onSuccess(String userId) {
                         runOnUiThread(() -> {
-                            String accessToken =
-                                    response.optString("access_token", "");
-
-                            JSONObject user = response.optJSONObject("user");
-
-                            String userId = user == null
-                                    ? response.optString("id", "")
-                                    : user.optString("id", "");
-
-                            if (!accessToken.isEmpty()
-                                    && !userId.isEmpty()) {
-
-                                String refreshToken =
-                                        response.optString(
-                                                "refresh_token", ""
-                                        );
-
-                                SessionManager.guardarSesion(
-                                        RegistroActivity.this,
-                                        accessToken,
-                                        refreshToken,
-                                        userId
-                                );
-
-                                Toast.makeText(
-                                        RegistroActivity.this,
-                                        "Cuenta creada correctamente.",
-                                        Toast.LENGTH_LONG
-                                ).show();
-
-                                Intent intent = new Intent(
-                                        RegistroActivity.this,
-                                        MainActivity.class
-                                );
-
-                                startActivity(intent);
-                                finish();
-                                return;
-                            }
-
-                            // Supabase puede exigir confirmación
-                            // del correo antes de crear una sesión.
                             Toast.makeText(
                                     RegistroActivity.this,
-                                    "Cuenta creada. Revisa tu correo y confirma la cuenta antes de ingresar.",
+                                    "Cuenta creada correctamente.",
                                     Toast.LENGTH_LONG
                             ).show();
 
                             Intent intent = new Intent(
                                     RegistroActivity.this,
-                                    LoginActivity.class
+                                    MainActivity.class
                             );
 
                             startActivity(intent);

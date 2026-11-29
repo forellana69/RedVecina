@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "201389120527",
+    "project_id": "redvecina-16b89",
+    "storage_bucket": "redvecina-16b89.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:201389120527:android:ba6983679e90eb7976177a",
+        "android_client_info": {
+          "package_name": "com.example.myapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB24CjKtdWNR4eyfM8Tjhxq--Wj8dcUL-Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

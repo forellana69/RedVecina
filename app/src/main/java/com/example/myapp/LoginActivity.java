@@ -10,7 +10,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import org.json.JSONObject;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 /**
  * Actividad encargada de gestionar el inicio de sesión y la autenticación de los usuarios.
@@ -71,24 +72,21 @@ public class LoginActivity extends AppCompatActivity {
      * y redirige de forma directa a la actividad principal de la aplicación.
      */
     private void restaurarSesion() {
-        String accessToken =
-                SessionManager.obtenerAccessToken(this);
+        FirebaseUser usuarioActual =
+                FirebaseAuth.getInstance().getCurrentUser();
 
-        String usuarioId =
-                SessionManager.obtenerUserId(this);
-
-        if (accessToken == null || accessToken.isEmpty()
-                || usuarioId == null || usuarioId.isEmpty()) {
+        if (usuarioActual == null) {
             return;
         }
 
+        String usuarioId = usuarioActual.getUid();
+
         btnIngresar.setEnabled(false);
 
-        SupabaseData.obtenerPerfil(
+        FirebaseData.obtenerPerfil(
                 usuarioId,
-                accessToken,
                 null,
-                new SupabaseData.PerfilCallback() {
+                new FirebaseData.PerfilCallback() {
 
                     @Override
                     public void onSuccess(
@@ -164,6 +162,7 @@ public class LoginActivity extends AppCompatActivity {
                                     && mensaje.contains("código 401")) {
                                 SessionManager.cerrarSesion(
                                         LoginActivity.this);
+                                FirebaseAuth.getInstance().signOut();
                             }
 
                             Toast.makeText(
@@ -206,51 +205,25 @@ public class LoginActivity extends AppCompatActivity {
 
         btnIngresar.setEnabled(false);
 
-        SupabaseAuth.iniciarSesion(
+        FirebaseAuthHelper.iniciarSesion(
                 correo,
                 contrasena,
-                new SupabaseAuth.Callback() {
+                new FirebaseAuthHelper.Callback() {
 
                     /**
-                     * Procesa la respuesta exitosa del servidor de autenticación. Extrae los tokens
-                     * de acceso/refresco junto con el ID del usuario, los almacena localmente mediante
-                     * el SessionManager e inicia la consulta para descargar y sincronizar el perfil.
+                     * Procesa la autenticación exitosa en Firebase e inicia la consulta
+                     * para descargar y sincronizar el perfil desde Firestore.
                      *
-                     * @param response Objeto JSON devuelto por el servidor con las credenciales de la sesión.
+                     * @param usuarioId Identificador (UID) del usuario autenticado en Firebase.
                      */
                     @Override
-                    public void onSuccess(JSONObject response) {
+                    public void onSuccess(String usuarioId) {
                         runOnUiThread(() -> {
                             try {
-                                String accessToken = response.optString("access_token", "");
-                                String refreshToken = response.optString("refresh_token", "");
-
-                                JSONObject usuario = response.optJSONObject("user");
-
-                                if (usuario == null) {
-                                    throw new Exception(
-                                            "Supabase no devolvió los datos del usuario.");
-                                }
-
-                                String usuarioId = usuario.optString("id", "");
-
-                                if (accessToken.isEmpty() || usuarioId.isEmpty()) {
-                                    throw new Exception(
-                                            "La respuesta de inicio de sesión está incompleta.");
-                                }
-
-                                SessionManager.guardarSesion(
-                                        LoginActivity.this,
-                                        accessToken,
-                                        refreshToken,
-                                        usuarioId
-                                );
-
-                                SupabaseData.obtenerPerfil(
+                                FirebaseData.obtenerPerfil(
                                         usuarioId,
-                                        accessToken,
                                         correo,
-                                        new SupabaseData.PerfilCallback() {
+                                        new FirebaseData.PerfilCallback() {
 
                                             /**
                                              * Callback interno gatillado cuando el perfil es recuperado remotamente de forma exitosa.
