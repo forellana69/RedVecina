@@ -63,6 +63,8 @@ service cloud.firestore {
         && request.resource.data.rol in ['administrador', 'vecino']
         && request.resource.data.creado_en == request.time;
 
+      // Fase 1: el usuario puede editar únicamente su nombre. El rol y
+      // creado_en nunca pueden cambiar (affectedKeys lo garantiza).
       allow update: if autenticado()
         && usuarioId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre'])
@@ -78,12 +80,14 @@ service cloud.firestore {
 
       allow create: if autenticado()
         && esAdministrador()
-        && request.resource.data.keys().hasOnly(['nombre', 'direccion', 'administrador_id', 'creada_en'])
+        && request.resource.data.keys().hasOnly(['nombre', 'direccion', 'administrador_id', 'administrador_nombre', 'creada_en'])
         && request.resource.data.keys().hasAll(['nombre', 'administrador_id', 'creada_en'])
         && request.resource.data.nombre is string
         && request.resource.data.nombre.size() > 0
         && (!('direccion' in request.resource.data) || request.resource.data.direccion == null
             || request.resource.data.direccion is string)
+        && (!('administrador_nombre' in request.resource.data)
+            || request.resource.data.administrador_nombre is string)
         && request.resource.data.administrador_id == request.auth.uid
         && request.resource.data.creada_en == request.time;
 
@@ -91,7 +95,7 @@ service cloud.firestore {
         && resource.data.administrador_id == request.auth.uid
         && request.resource.data.administrador_id == request.auth.uid
         && request.resource.data.creada_en == resource.data.creada_en
-        && request.resource.data.keys().hasOnly(['nombre', 'direccion', 'administrador_id', 'creada_en'])
+        && request.resource.data.keys().hasOnly(['nombre', 'direccion', 'administrador_id', 'administrador_nombre', 'creada_en'])
         && request.resource.data.nombre is string
         && request.resource.data.nombre.size() > 0;
 
