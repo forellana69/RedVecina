@@ -218,6 +218,90 @@
 
             <LinearLayout
 
+                android:id="@+id/btnMiJunta"
+
+                android:layout_width="match_parent"
+                android:layout_height="68dp"
+
+                android:layout_marginBottom="9dp"
+
+                android:paddingStart="10dp"
+                android:paddingEnd="12dp"
+
+                android:orientation="horizontal"
+
+                android:gravity="center_vertical"
+
+                android:background="@drawable/bg_card"
+
+                android:clickable="true"
+                android:focusable="true">
+
+
+                <ImageView
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
+
+                    android:padding="8dp"
+
+                    android:src="@drawable/ic_groups"
+
+                    app:tint="@color/rojo_principal"
+
+                    android:contentDescription="Mi junta" />
+
+
+                <LinearLayout
+
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+
+                    android:layout_weight="1"
+
+                    android:layout_marginStart="8dp"
+
+                    android:orientation="vertical">
+
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+
+                        android:text="Mi junta"
+
+                        android:textColor="@color/texto_principal"
+
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+
+                        android:text="Integrantes, solicitudes y membresía"
+
+                        android:textColor="@color/gris"
+
+                        android:textSize="11sp" />
+
+                </LinearLayout>
+
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+
+                    android:src="@drawable/ic_chevron_right"
+
+                    app:tint="@color/gris"
+
+                    android:contentDescription="Abrir" />
+
+            </LinearLayout>
+
+            <LinearLayout
+
                 android:id="@+id/btnMisDatos"
 
                 android:layout_width="match_parent"
