@@ -12,6 +12,19 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Acceso a las tablas SQLite de contenido comunitario (mensajes, avisos, debate, emergencias...).
+ * Complementa a {@link RedVecinaDBHelper}: ese helper crea y versiona el esquema y esta clase
+ * ofrece las consultas, inserciones y limpiezas que usan las pantallas y el sincronizador.
+ *
+ * Reglas de diseño:
+ * - Firebase es la fuente de verdad: lo que llega del servidor reemplaza a la fila local.
+ * - Los registros creados sin conexión se guardan con pendiente = 1 hasta que se suben.
+ * - Los borrados son lógicos (eliminado = 1) para poder sincronizarlos.
+ *
+ * Las filas se devuelven como {@link ContentValues}, igual que ya hace
+ * {@link RedVecinaDBHelper#obtenerPerfil(String)}.
+ */
 public final class LocalStore {
 
     public static final String T_MENSAJES = "mensajes_local";
@@ -34,7 +47,7 @@ public final class LocalStore {
             T_VOTOS, T_EMERGENCIAS, T_MIEMBROS, T_SOLICITUDES
     };
 
-    /** Tablas donde las filas pueden quedar pendientes de envío. */
+    /** Tablas cuyas filas pueden quedar pendientes de envío. */
     private static final Set<String> CON_PENDIENTE = new HashSet<>(Arrays.asList(
             T_MENSAJES, T_AVISOS, T_PUBLICACIONES, T_COMENTARIOS, T_VOTOS));
 
@@ -64,6 +77,10 @@ public final class LocalStore {
         return UUID.randomUUID().toString();
     }
 
+    // ------------------------------------------------------------------
+    // Metadatos de sincronización
+    // ------------------------------------------------------------------
+
     /**
      * Lee un metadato de sincronización (cursores, marcas de historial, propietario del dispositivo).
      *
@@ -78,6 +95,7 @@ public final class LocalStore {
         }
     }
 
+    /** Lee un metadato numérico; devuelve {@code porDefecto} si no existe o no es un número. */
     public long metaLong(String clave, long porDefecto) {
         String valor = meta(clave);
         if (valor == null) {
@@ -104,6 +122,10 @@ public final class LocalStore {
         return juntaId + ":" + coleccion + ":cursor";
     }
 
+    // ------------------------------------------------------------------
+    // Propietario del dispositivo y limpieza
+    // ------------------------------------------------------------------
+
     /**
      * Garantiza que los datos locales pertenecen al usuario autenticado. Si el último usuario
      * que sincronizó en este dispositivo es otro, se borran todos los datos comunitarios
@@ -125,6 +147,7 @@ public final class LocalStore {
     }
 
     /**
+     *
      * @param juntaId Identificador de la junta.
      */
     public void limpiarJunta(String juntaId) {
@@ -160,6 +183,10 @@ public final class LocalStore {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Junta actual del usuario
+    // ------------------------------------------------------------------
+
     /** Guarda la junta a la que pertenece el usuario (una sola por usuario). */
     public void guardarJunta(String usuarioId, String juntaId, String nombre,
                              String direccion, String administradorId) {
@@ -187,6 +214,9 @@ public final class LocalStore {
                 "junta_local", "usuario_id = ?", new String[]{usuarioId});
     }
 
+    // ------------------------------------------------------------------
+    // Escritura genérica
+    // ------------------------------------------------------------------
 
     /**
      * Inserta o reemplaza filas recibidas de Firebase en una sola transacción.
@@ -276,6 +306,10 @@ public final class LocalStore {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Consultas para las pantallas
+    // ------------------------------------------------------------------
+
     /**
      * Últimos mensajes de la junta en orden cronológico ascendente.
      *
@@ -289,7 +323,7 @@ public final class LocalStore {
                 juntaId);
     }
 
-    /** Marca de tiempo del mensaje más antiguo guardado, o 0 si no hay ninguno. */
+    /** Marca de tiempo (ms) del mensaje más antiguo guardado, o 0 si no hay ninguno. */
     public long mensajeMasAntiguo(String juntaId) {
         SQLiteDatabase db = helper.getReadableDatabase();
         try (Cursor c = db.rawQuery(
@@ -431,6 +465,10 @@ public final class LocalStore {
         }
         return total;
     }
+
+    // ------------------------------------------------------------------
+    // Utilidades internas
+    // ------------------------------------------------------------------
 
     private List<ContentValues> consultar(String sql, String... argumentos) {
         List<ContentValues> filas = new ArrayList<>();

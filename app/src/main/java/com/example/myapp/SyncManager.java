@@ -16,6 +16,7 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.Query;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.google.firebase.firestore.Source;
 
 import org.json.JSONArray;
@@ -34,6 +35,22 @@ import java.util.concurrent.Executors;
 /**
  * Sincronización incremental entre Cloud Firestore (fuente de verdad) y SQLite (copia local).
  *
+ * Funcionamiento:
+ * 1. Cada colección de una junta (juntas/{id}/mensajes, avisos, ...) tiene un cursor guardado en
+ *    sync_meta: el mayor actualizado_en recibido del servidor.
+ * 2. En cada sincronización solo se piden los documentos con actualizado_en >= cursor - 5 s
+ *    (el pequeño solape cubre diferencias de reloj entre escrituras concurrentes; como la clave
+ *    primaria evita duplicados, releer unos pocos registros es inofensivo).
+ * 3. La primera vez el cursor es 0 y se descarga el historial en páginas de 200 documentos.
+ *    El chat es la excepción: descarga solo los últimos 50 mensajes y el usuario carga los
+ *    anteriores bajo demanda (paginación).
+ * 4. Lo que el usuario crea se guarda antes en SQLite con pendiente = 1 y se sube con
+ *    {@link #subirPendientes}. Antes de subir se comprueba en el servidor que el id no exista,
+ *    así un reintento nunca duplica ni sobrescribe.
+ * 5. Los borrados son lógicos (eliminado = true), por lo que también llegan como cambios.
+ *
+ * Todos los Listener se invocan en el hilo principal. El acceso a SQLite se hace en un hilo
+ * de fondo para no bloquear la interfaz.
  */
 public final class SyncManager {
 
@@ -69,10 +86,14 @@ public final class SyncManager {
         /**
          * @param ok      true si la operación terminó sin errores.
          * @param cambios Cantidad de registros procesados (bajados o subidos).
-         * @param error   Mensaje para el usuario cuando ok es false; null si está bien.
+         * @param error   Mensaje para el usuario cuando ok es false.
          */
         void onTerminado(boolean ok, int cambios, String error);
     }
+
+    // ------------------------------------------------------------------
+    // API pública
+    // ------------------------------------------------------------------
 
     /**
      * Indica si el dispositivo tiene una red con acceso a Internet.
@@ -209,6 +230,10 @@ public final class SyncManager {
                 .meta(juntaId + ":mensajes:inicio_alcanzado"));
     }
 
+    // ------------------------------------------------------------------
+    // Descarga (Firebase -> SQLite)
+    // ------------------------------------------------------------------
+
     private static void ejecutarPasos(Context app, String juntaId, String[] pasos, int indice,
                                       int[] total, String[] error, Listener listener) {
         if (indice >= pasos.length) {
@@ -331,6 +356,10 @@ public final class SyncManager {
         }).addOnFailureListener(e -> responder(listener, false, 0, mensajeError(e)));
     }
 
+    // ------------------------------------------------------------------
+    // Subida (SQLite -> Firebase)
+    // ------------------------------------------------------------------
+
     /** Registro pendiente de envío. */
     private static final class Pendiente {
         final String col;
@@ -406,6 +435,8 @@ public final class SyncManager {
                                        ArrayDeque<Pendiente> cola, int[] subidos, Pendiente p,
                                        String id, Exception e, Listener listener) {
         if (esPermisoDenegado(e)) {
+            // El servidor rechazó este registro (p. ej. encuesta cerrada o ya no es miembro).
+            // Se marca como rechazado y se continúa con los demás.
             FONDO.execute(() -> {
                 store.marcarPendiente(tabla(p.col), id, LocalStore.RECHAZADO);
                 PRINCIPAL.post(() -> subirSiguiente(app, store, juntaId, cola, subidos, listener));
@@ -413,8 +444,14 @@ public final class SyncManager {
             return;
         }
 
+        // Error de red u otro: se conserva el estado pendiente y se detiene la cola
+        // para no alterar el orden de envío. Se reintentará en la próxima sincronización.
         responder(listener, false, subidos[0], mensajeError(e));
     }
+
+    // ------------------------------------------------------------------
+    // Conversión documento <-> fila
+    // ------------------------------------------------------------------
 
     private static List<ContentValues> convertir(String col, String juntaId,
                                                  List<DocumentSnapshot> docs) {
@@ -590,10 +627,15 @@ public final class SyncManager {
                 break;
         }
 
+        // Las reglas exigen que ambas marcas sean la hora del servidor.
         m.put("creado_en", FieldValue.serverTimestamp());
         m.put("actualizado_en", FieldValue.serverTimestamp());
         return m;
     }
+
+    // ------------------------------------------------------------------
+    // Utilidades
+    // ------------------------------------------------------------------
 
     private static CollectionReference coleccion(String juntaId, String col) {
         return FirebaseFirestore.getInstance()
@@ -630,6 +672,7 @@ public final class SyncManager {
         return b != null && b ? 1 : 0;
     }
 
+    /** Mayor actualizado_en confirmado por el servidor entre los documentos (0 si ninguno). */
     private static long maxActualizado(List<DocumentSnapshot> docs) {
         long max = 0L;
         for (DocumentSnapshot d : docs) {
@@ -641,6 +684,7 @@ public final class SyncManager {
         return max;
     }
 
+    /** Lista [{id, texto}] de Firestore -> texto JSON para SQLite (null si no es una encuesta). */
     private static String opcionesAJson(Object crudo) {
         if (!(crudo instanceof List)) {
             return null;
@@ -662,6 +706,7 @@ public final class SyncManager {
         return arreglo.toString();
     }
 
+    /** Texto JSON de SQLite -> lista [{id, texto}] para Firestore. */
     private static List<Map<String, Object>> jsonAOpciones(String json) {
         List<Map<String, Object>> lista = new ArrayList<>();
         if (json == null) {

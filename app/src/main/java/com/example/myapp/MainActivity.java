@@ -40,6 +40,9 @@ public class MainActivity extends AppCompatActivity {
 
         NavigationHelper.configurarNavegacion(this);
 
+        findViewById(R.id.btnMiJunta).setOnClickListener(v ->
+                startActivity(new Intent(MainActivity.this, MiJuntaActivity.class)));
+
         findViewById(R.id.btnMisDatos).setOnClickListener(v -> {
 
             Intent intent = new Intent(
