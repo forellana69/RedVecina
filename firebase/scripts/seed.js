@@ -55,12 +55,32 @@ async function cargarColeccion(nombre, archivo, camposFecha) {
   console.log(`Firestore: ${nombre} -> ${filas.length} documento(s)`);
 }
 
+// Fase 1: contenido comunitario (subcolecciones de juntas/{id}/...). La clave del JSON es la ruta.
+const CAMPOS_FECHA_COMUNIDAD = ['creado_en', 'actualizado_en', 'cierre_en', 'desde'];
+
+async function cargarComunidad() {
+  const datos = leer('comunidad.json');
+  for (const [ruta, filas] of Object.entries(datos)) {
+    const batch = db.batch();
+    for (const fila of filas) {
+      const { id, ...campos } = fila;
+      for (const campo of CAMPOS_FECHA_COMUNIDAD) {
+        if (typeof campos[campo] === 'string') campos[campo] = aTimestamp(campos[campo]);
+      }
+      batch.set(db.doc(`${ruta}/${id}`), campos);
+    }
+    await batch.commit();
+    console.log(`Firestore: ${ruta} -> ${filas.length} documento(s)`);
+  }
+}
+
 (async () => {
   await crearUsuariosAuth();
   await cargarColeccion('perfiles', 'perfiles.json', ['creado_en']);
   await cargarColeccion('juntas', 'juntas.json', ['creada_en']);
   await cargarColeccion('membresias', 'membresias.json', ['solicitada_en']);
   await cargarColeccion('membresias_activas', 'membresias_activas.json', []);
+  await cargarComunidad();
   console.log('Listo.');
 })().catch((e) => {
   console.error('Error:', e);

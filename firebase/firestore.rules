@@ -23,6 +23,27 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/membresias_activas/$(usuarioId));
     }
 
+    // --- Fase 1: funciones para el contenido comunitario de cada junta ---
+
+    // Miembro de la junta = existe su documento juntas/{id}/miembros/{uid}.
+    // Lo crea el administrador al aprobar la solicitud (o el propio administrador al crear la junta).
+    function esMiembro(juntaId) {
+      return autenticado()
+        && exists(/databases/$(database)/documents/juntas/$(juntaId)/miembros/$(request.auth.uid));
+    }
+
+    function puedeJunta(juntaId) {
+      return esMiembro(juntaId) || administraJunta(juntaId);
+    }
+
+    // Igual que administraJunta pero evaluando el estado POSTERIOR a la escritura
+    // (necesario cuando la junta y su miembro administrador se crean en un mismo batch).
+    function esAdminTrasEscritura(juntaId) {
+      return autenticado()
+        && existsAfter(/databases/$(database)/documents/juntas/$(juntaId))
+        && getAfter(/databases/$(database)/documents/juntas/$(juntaId)).data.administrador_id == request.auth.uid;
+    }
+
     function puedeVerPerfil(usuarioId) {
       return existeActiva(usuarioId)
         && administraJunta(
@@ -42,7 +63,14 @@ service cloud.firestore {
         && request.resource.data.rol in ['administrador', 'vecino']
         && request.resource.data.creado_en == request.time;
 
-      allow update, delete: if false;
+      allow update: if autenticado()
+        && usuarioId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 80;
+
+      allow delete: if false;
     }
 
     match /juntas/{juntaId} {
@@ -132,6 +160,241 @@ service cloud.firestore {
 
       allow delete: if autenticado()
         && getAfter(/databases/$(database)/documents/membresias/$(resource.data.membresia_id)).data.estado in ['rechazada', 'retirada'];
+    }
+
+    match /juntas/{juntaId}/miembros/{usuarioId} {
+      allow read: if puedeJunta(juntaId);
+
+      allow create: if esAdminTrasEscritura(juntaId)
+        && request.resource.data.keys().hasOnly(['nombre', 'rol', 'desde'])
+        && request.resource.data.keys().hasAll(['nombre', 'rol', 'desde'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.desde == request.time
+        && (
+          // el administrador se registra a sí mismo al crear la junta
+          (usuarioId == request.auth.uid && request.resource.data.rol == 'administrador')
+          ||
+          // vecino cuya solicitud queda aprobada en la misma operación
+          (request.resource.data.rol == 'vecino'
+            && existsAfter(/databases/$(database)/documents/membresias_activas/$(usuarioId))
+            && getAfter(/databases/$(database)/documents/membresias_activas/$(usuarioId)).data.junta_id == juntaId
+            && getAfter(/databases/$(database)/documents/membresias/$(getAfter(/databases/$(database)/documents/membresias_activas/$(usuarioId)).data.membresia_id)).data.estado == 'aprobada')
+        );
+
+      // el integrante puede actualizar solo su nombre visible
+      allow update: if autenticado()
+        && usuarioId == request.auth.uid
+        && esMiembro(juntaId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0;
+
+      // un integrante solo puede salir él mismo, junto con la retirada de su membresía
+      allow delete: if autenticado()
+        && usuarioId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/membresias_activas/$(usuarioId));
+    }
+
+    match /juntas/{juntaId}/mensajes/{mensajeId} {
+      allow read: if puedeJunta(juntaId);
+
+      allow create: if puedeJunta(juntaId)
+        && request.resource.data.keys().hasOnly(['autor_id', 'autor_nombre', 'texto', 'creado_en', 'actualizado_en'])
+        && request.resource.data.keys().hasAll(['autor_id', 'autor_nombre', 'texto', 'creado_en', 'actualizado_en'])
+        && request.resource.data.autor_id == request.auth.uid
+        && request.resource.data.autor_nombre is string
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() > 0
+        && request.resource.data.texto.size() <= 2000
+        && request.resource.data.creado_en == request.time
+        && request.resource.data.actualizado_en == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /juntas/{juntaId}/avisos/{avisoId} {
+      allow read: if puedeJunta(juntaId);
+
+      // destacado = true solo lo puede publicar el administrador de ESA junta
+      allow create: if puedeJunta(juntaId)
+        && request.resource.data.keys().hasOnly(['autor_id', 'autor_nombre', 'titulo', 'contenido', 'destacado', 'eliminado', 'creado_en', 'actualizado_en'])
+        && request.resource.data.keys().hasAll(['autor_id', 'autor_nombre', 'titulo', 'contenido', 'destacado', 'eliminado', 'creado_en', 'actualizado_en'])
+        && request.resource.data.autor_id == request.auth.uid
+        && request.resource.data.autor_nombre is string
+        && request.resource.data.titulo is string
+        && request.resource.data.titulo.size() > 0
+        && request.resource.data.titulo.size() <= 100
+        && request.resource.data.contenido is string
+        && request.resource.data.contenido.size() > 0
+        && request.resource.data.contenido.size() <= 2000
+        && request.resource.data.destacado is bool
+        && (request.resource.data.destacado == false || administraJunta(juntaId))
+        && request.resource.data.eliminado == false
+        && request.resource.data.creado_en == request.time
+        && request.resource.data.actualizado_en == request.time;
+
+      // el autor edita su aviso; el administrador solo puede ocultar (eliminado) avisos ajenos.
+      // 'destacado' solo cambia si lo hace el administrador de la junta.
+      allow update: if puedeJunta(juntaId)
+        && (resource.data.autor_id == request.auth.uid || administraJunta(juntaId))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['titulo', 'contenido', 'destacado', 'eliminado', 'actualizado_en'])
+        && request.resource.data.actualizado_en == request.time
+        && request.resource.data.titulo is string
+        && request.resource.data.titulo.size() > 0
+        && request.resource.data.titulo.size() <= 100
+        && request.resource.data.contenido is string
+        && request.resource.data.contenido.size() > 0
+        && request.resource.data.contenido.size() <= 2000
+        && request.resource.data.eliminado is bool
+        && request.resource.data.destacado is bool
+        && (request.resource.data.destacado == resource.data.destacado || administraJunta(juntaId))
+        && (resource.data.autor_id == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eliminado', 'actualizado_en']));
+
+      allow delete: if false;
+    }
+
+    // Publicaciones de debate: tipo 'normal' (cualquier integrante) o 'encuesta' (solo administrador).
+    // opciones es una lista [{id, texto}] solo para encuestas; cierre_en es opcional.
+    match /juntas/{juntaId}/publicaciones/{publicacionId} {
+      allow read: if puedeJunta(juntaId);
+
+      allow create: if puedeJunta(juntaId)
+        && request.resource.data.keys().hasOnly(['tipo', 'autor_id', 'autor_nombre', 'titulo', 'contenido', 'opciones', 'cierre_en', 'eliminado', 'creado_en', 'actualizado_en'])
+        && request.resource.data.keys().hasAll(['tipo', 'autor_id', 'autor_nombre', 'titulo', 'contenido', 'opciones', 'cierre_en', 'eliminado', 'creado_en', 'actualizado_en'])
+        && request.resource.data.autor_id == request.auth.uid
+        && request.resource.data.autor_nombre is string
+        && request.resource.data.titulo is string
+        && request.resource.data.titulo.size() > 0
+        && request.resource.data.titulo.size() <= 120
+        && request.resource.data.contenido is string
+        && request.resource.data.contenido.size() <= 4000
+        && request.resource.data.eliminado == false
+        && request.resource.data.creado_en == request.time
+        && request.resource.data.actualizado_en == request.time
+        && (
+          (request.resource.data.tipo == 'normal'
+            && request.resource.data.contenido.size() > 0
+            && request.resource.data.opciones == null
+            && request.resource.data.cierre_en == null)
+          ||
+          (request.resource.data.tipo == 'encuesta'
+            && administraJunta(juntaId)
+            && request.resource.data.opciones is list
+            && request.resource.data.opciones.size() >= 2
+            && request.resource.data.opciones.size() <= 10
+            && (request.resource.data.cierre_en == null
+                || (request.resource.data.cierre_en is timestamp
+                    && request.resource.data.cierre_en > request.time)))
+        );
+
+      // Las opciones y la fecha de cierre de una encuesta nunca se modifican
+      // (así nadie puede alterar los resultados a posteriori).
+      allow update: if puedeJunta(juntaId)
+        && (resource.data.autor_id == request.auth.uid || administraJunta(juntaId))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['titulo', 'contenido', 'eliminado', 'actualizado_en'])
+        && request.resource.data.actualizado_en == request.time
+        && request.resource.data.eliminado is bool
+        && (resource.data.tipo == 'normal'
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eliminado', 'actualizado_en']))
+        && (resource.data.autor_id == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eliminado', 'actualizado_en']));
+
+      allow delete: if false;
+    }
+
+    match /juntas/{juntaId}/comentarios/{comentarioId} {
+      allow read: if puedeJunta(juntaId);
+
+      allow create: if puedeJunta(juntaId)
+        && request.resource.data.keys().hasOnly(['publicacion_id', 'padre_id', 'autor_id', 'autor_nombre', 'texto', 'eliminado', 'creado_en', 'actualizado_en'])
+        && request.resource.data.keys().hasAll(['publicacion_id', 'padre_id', 'autor_id', 'autor_nombre', 'texto', 'eliminado', 'creado_en', 'actualizado_en'])
+        && request.resource.data.autor_id == request.auth.uid
+        && request.resource.data.autor_nombre is string
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() > 0
+        && request.resource.data.texto.size() <= 1000
+        && request.resource.data.publicacion_id is string
+        && exists(/databases/$(database)/documents/juntas/$(juntaId)/publicaciones/$(request.resource.data.publicacion_id))
+        && (request.resource.data.padre_id == null || request.resource.data.padre_id is string)
+        && request.resource.data.eliminado == false
+        && request.resource.data.creado_en == request.time
+        && request.resource.data.actualizado_en == request.time;
+
+      // solo se puede ocultar (borrado lógico) un comentario propio; el administrador puede ocultar cualquiera
+      allow update: if puedeJunta(juntaId)
+        && (resource.data.autor_id == request.auth.uid || administraJunta(juntaId))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['eliminado', 'actualizado_en'])
+        && request.resource.data.eliminado is bool
+        && request.resource.data.actualizado_en == request.time;
+
+      allow delete: if false;
+    }
+
+    // Un voto por usuario y por encuesta: el ID del documento es {publicacion_id}_{uid}
+    // y los votos no se pueden modificar ni borrar. No se vota en encuestas cerradas.
+    match /juntas/{juntaId}/votos/{votoId} {
+      allow read: if puedeJunta(juntaId);
+
+      allow create: if puedeJunta(juntaId)
+        && request.resource.data.keys().hasOnly(['publicacion_id', 'usuario_id', 'usuario_nombre', 'opcion_id', 'creado_en', 'actualizado_en'])
+        && request.resource.data.keys().hasAll(['publicacion_id', 'usuario_id', 'usuario_nombre', 'opcion_id', 'creado_en', 'actualizado_en'])
+        && request.resource.data.usuario_id == request.auth.uid
+        && request.resource.data.publicacion_id is string
+        && request.resource.data.opcion_id is string
+        && request.resource.data.usuario_nombre is string
+        && votoId == request.resource.data.publicacion_id + '_' + request.auth.uid
+        && request.resource.data.creado_en == request.time
+        && request.resource.data.actualizado_en == request.time
+        && get(/databases/$(database)/documents/juntas/$(juntaId)/publicaciones/$(request.resource.data.publicacion_id)).data.tipo == 'encuesta'
+        && get(/databases/$(database)/documents/juntas/$(juntaId)/publicaciones/$(request.resource.data.publicacion_id)).data.eliminado == false
+        && (get(/databases/$(database)/documents/juntas/$(juntaId)/publicaciones/$(request.resource.data.publicacion_id)).data.cierre_en == null
+            || get(/databases/$(database)/documents/juntas/$(juntaId)/publicaciones/$(request.resource.data.publicacion_id)).data.cierre_en > request.time);
+
+      allow update, delete: if false;
+    }
+
+    // Emergencias S.O.S.: la ubicación solo es visible para integrantes de la misma junta.
+    match /juntas/{juntaId}/emergencias/{emergenciaId} {
+      allow read: if puedeJunta(juntaId);
+
+      allow create: if puedeJunta(juntaId)
+        && request.resource.data.keys().hasOnly(['autor_id', 'autor_nombre', 'lat', 'lng', 'precision', 'estado', 'resuelta_por', 'creado_en', 'actualizado_en'])
+        && request.resource.data.keys().hasAll(['autor_id', 'autor_nombre', 'lat', 'lng', 'precision', 'estado', 'resuelta_por', 'creado_en', 'actualizado_en'])
+        && request.resource.data.autor_id == request.auth.uid
+        && request.resource.data.autor_nombre is string
+        && request.resource.data.estado == 'activa'
+        && request.resource.data.resuelta_por == null
+        && request.resource.data.precision in ['fina', 'aproximada', 'sin_ubicacion']
+        && (request.resource.data.lat == null || request.resource.data.lat is number)
+        && (request.resource.data.lng == null || request.resource.data.lng is number)
+        && request.resource.data.creado_en == request.time
+        && request.resource.data.actualizado_en == request.time;
+
+      // quien la generó la cancela o la da por resuelta; el administrador también puede resolverla
+      allow update: if puedeJunta(juntaId)
+        && (resource.data.autor_id == request.auth.uid || administraJunta(juntaId))
+        && resource.data.estado == 'activa'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'resuelta_por', 'actualizado_en'])
+        && request.resource.data.estado in ['resuelta', 'cancelada']
+        && request.resource.data.resuelta_por == request.auth.uid
+        && request.resource.data.actualizado_en == request.time;
+
+      allow delete: if false;
+    }
+
+    // Tokens FCM del dispositivo: cada usuario solo ve y escribe los suyos.
+    // La Cloud Function los lee con el SDK de administración.
+    match /tokens_fcm/{usuarioId} {
+      allow read: if autenticado() && usuarioId == request.auth.uid;
+      allow create, update: if autenticado()
+        && usuarioId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['tokens', 'actualizado_en'])
+        && request.resource.data.tokens is list
+        && request.resource.data.tokens.size() <= 10
+        && request.resource.data.actualizado_en == request.time;
+      allow delete: if autenticado() && usuarioId == request.auth.uid;
     }
 
     match /{document=**} {

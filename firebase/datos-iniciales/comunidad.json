@@ -1,0 +1,127 @@
+{
+  "juntas/junta-norte/miembros": [
+    {
+      "id": "uid-admin-norte",
+      "nombre": "Admin Junta Norte",
+      "rol": "administrador",
+      "desde": "2026-11-03T12:00:00Z"
+    },
+    {
+      "id": "uid-vecino-ana",
+      "nombre": "Ana Vecina",
+      "rol": "vecino",
+      "desde": "2026-11-04T11:00:00Z"
+    }
+  ],
+  "juntas/junta-sur/miembros": [
+    {
+      "id": "uid-admin-sur",
+      "nombre": "Admin Junta Sur",
+      "rol": "administrador",
+      "desde": "2026-11-03T12:30:00Z"
+    }
+  ],
+  "juntas/junta-norte/mensajes": [
+    {
+      "id": "msg-prueba-1",
+      "autor_id": "uid-admin-norte",
+      "autor_nombre": "Admin Junta Norte",
+      "texto": "Bienvenidos al chat de la Junta Norte (mensaje de PRUEBA).",
+      "creado_en": "2026-11-10T09:00:00Z",
+      "actualizado_en": "2026-11-10T09:00:00Z"
+    },
+    {
+      "id": "msg-prueba-2",
+      "autor_id": "uid-vecino-ana",
+      "autor_nombre": "Ana Vecina",
+      "texto": "Hola a todos, gracias por el aviso (PRUEBA).",
+      "creado_en": "2026-11-10T09:05:00Z",
+      "actualizado_en": "2026-11-10T09:05:00Z"
+    }
+  ],
+  "juntas/junta-norte/avisos": [
+    {
+      "id": "aviso-prueba-1",
+      "autor_id": "uid-admin-norte",
+      "autor_nombre": "Admin Junta Norte",
+      "titulo": "Reunión mensual (PRUEBA)",
+      "contenido": "Este viernes a las 19:00 en la sede vecinal.",
+      "destacado": true,
+      "eliminado": false,
+      "creado_en": "2026-11-10T08:00:00Z",
+      "actualizado_en": "2026-11-10T08:00:00Z"
+    },
+    {
+      "id": "aviso-prueba-2",
+      "autor_id": "uid-vecino-ana",
+      "autor_nombre": "Ana Vecina",
+      "titulo": "Mascota perdida (PRUEBA)",
+      "contenido": "Se encontró un gato cerca de la plaza.",
+      "destacado": false,
+      "eliminado": false,
+      "creado_en": "2026-11-10T10:00:00Z",
+      "actualizado_en": "2026-11-10T10:00:00Z"
+    }
+  ],
+  "juntas/junta-norte/publicaciones": [
+    {
+      "id": "pub-normal-1",
+      "tipo": "normal",
+      "autor_id": "uid-vecino-ana",
+      "autor_nombre": "Ana Vecina",
+      "titulo": "¿Cómo mejoramos la plaza? (PRUEBA)",
+      "contenido": "Propongo más luminarias y bancas.",
+      "opciones": null,
+      "cierre_en": null,
+      "eliminado": false,
+      "creado_en": "2026-11-10T11:00:00Z",
+      "actualizado_en": "2026-11-10T11:00:00Z"
+    },
+    {
+      "id": "pub-encuesta-1",
+      "tipo": "encuesta",
+      "autor_id": "uid-admin-norte",
+      "autor_nombre": "Admin Junta Norte",
+      "titulo": "¿Qué día prefieren para la jornada de limpieza? (PRUEBA)",
+      "contenido": "Vota una sola vez.",
+      "opciones": [
+        {
+          "id": "op1",
+          "texto": "Sábado"
+        },
+        {
+          "id": "op2",
+          "texto": "Domingo"
+        }
+      ],
+      "cierre_en": "2027-12-31T23:59:00Z",
+      "eliminado": false,
+      "creado_en": "2026-11-10T12:00:00Z",
+      "actualizado_en": "2026-11-10T12:00:00Z"
+    }
+  ],
+  "juntas/junta-norte/comentarios": [
+    {
+      "id": "com-prueba-1",
+      "publicacion_id": "pub-normal-1",
+      "padre_id": null,
+      "autor_id": "uid-admin-norte",
+      "autor_nombre": "Admin Junta Norte",
+      "texto": "Buena idea, lo llevamos a la reunión.",
+      "eliminado": false,
+      "creado_en": "2026-11-10T11:30:00Z",
+      "actualizado_en": "2026-11-10T11:30:00Z"
+    }
+  ],
+  "juntas/junta-norte/votos": [
+    {
+      "id": "pub-encuesta-1_uid-vecino-ana",
+      "publicacion_id": "pub-encuesta-1",
+      "usuario_id": "uid-vecino-ana",
+      "usuario_nombre": "Ana Vecina",
+      "opcion_id": "op1",
+      "creado_en": "2026-11-10T12:30:00Z",
+      "actualizado_en": "2026-11-10T12:30:00Z"
+    }
+  ]
+}
